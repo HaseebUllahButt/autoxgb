@@ -549,32 +549,39 @@ def compare(
     return None
 
 
-@app.command()
+@app.command(cls=_JsonUsageCommand)
+@_json_command
 def monitor(
     model: Path = typer.Argument(..., exists=True, dir_okay=False, help="Trained model (.pkl)"),
     data: Path = typer.Argument(
         ..., exists=True, dir_okay=False, help="Current data (CSV/Parquet)"
     ),
-) -> None:
-    """Print a Markdown stability report for a batch of unlabelled data."""
-    import pandas as pd
+    json_output: bool = typer.Option(False, "--json", help="Emit one JSON result to stdout"),
+) -> dict[str, Any] | None:
+    """Print a stability report for a batch of unlabelled data."""
     from autoxgb import AutoXGBTrainer
+    from autoxgb.governance.errors import GovernanceError
     from autoxgb.workspace import scoring_guard_for_file
 
+    def fail(code: str, message: str) -> NoReturn:
+        typer.echo(f"Cannot monitor model: {message}", err=True)
+        _fail(json_output, code, message)
+
     try:
-        if data.suffix.lower() == ".csv":
-            frame = pd.read_csv(data)
-        elif data.suffix.lower() in {".parquet", ".pq"}:
-            frame = pd.read_parquet(data)
-        else:
-            raise ValueError("Use a CSV or Parquet file for the current data")
+        frame = _load_dataframe(data)
+        if frame is None:
+            fail("unsupported_input_format", "Use a CSV or Parquet file for the current data")
         record = scoring_guard_for_file(model, frame, labelled=False, source="monitor")
         report = AutoXGBTrainer.load(model).monitor(frame)
         record()
+    except GovernanceError as exc:
+        fail(exc.code, exc.message)
     except (OSError, ValueError, KeyError) as exc:
-        typer.echo(f"Cannot monitor model: {exc}", err=True)
-        raise typer.Exit(code=1) from exc
+        fail("monitoring_failed", str(exc))
+    if json_output:
+        return report
     typer.echo(report["markdown"], nl=False)
+    return None
 
 
 @app.command(cls=_JsonUsageCommand)

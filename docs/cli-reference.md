@@ -23,15 +23,16 @@ below match `--help` for version 0.5.0.
 
 ## Machine-readable results
 
-Add `--json` to `inventory`, `compare`, `train`, `validate`, `predict` or `forecast` to write
-exactly one JSON object to stdout. Progress and warnings go to stderr. Without the flag,
-the normal terminal output and generated files are unchanged.
+Add `--json` to `inventory`, `compare`, `monitor`, `train`, `validate`, `predict` or `forecast`
+to write exactly one JSON object to stdout. Progress and warnings go to stderr.
+Without the flag, the normal terminal output and generated files are unchanged.
 
 | Command | Success fields |
 | --- | --- |
 | `inventory` | [Model inventory](schemas/inventory.schema.json), including `missing`, `requires_institution_input` and `unavailable` |
 | `train` | `task`, `validation` (including the description, holdout label and any period), `metrics` for the holdout, `walk_forward` (fold scores, mean and standard deviation; boundaries are in `validation.folds`), `walk_forward_role` (`tuning` when present), `model_path` and `report_path` |
 | `compare` | Row and class counts, `models`, `difference`, `common_counts`, training-window check and Markdown |
+| `monitor` | `development_rows`, `current_rows`, `scores`, `features`, `thresholds`, `source` and `markdown` |
 | `validate` | `task`, `metrics`, `report_path` and `predictions_path` |
 | `forecast` | `task`, `horizon`, `frequency`, `steps`, `walk_forward`, `forecast_path` and `summary` (mean, min and max) |
 
@@ -181,12 +182,17 @@ autoxgb compare old/model.pkl new/model.pkl holdout.csv --target outcome --time-
 
 ```sh
 autoxgb monitor ./output/model.pkl current.csv > stability.md
+autoxgb monitor ./output/model.pkl current.csv --json | jq .features
 ```
+
+By default, `monitor` prints the Markdown report. With `--json`, `scores` and `features`
+contain unrounded Population Stability Index (PSI) values. The `markdown` field holds
+the same report as the default output.
 
 Give the saved tabular model and a CSV or Parquet file with the input columns.
 No target is needed. For a workspace model, use `Workspace.monitor(model_id, path)`
 or the MCP tool `check_stability` to apply the same template as during training.
-Both return the Markdown plus unrounded Population Stability Index (PSI) values.
+Both return the Markdown report and unrounded PSI values.
 Older models without a saved reference need retraining for monitoring.
 
 Each numeric input and score uses its own deciles from the final training rows,
